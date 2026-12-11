@@ -1,14 +1,19 @@
 using System;
 using Core;
 using UnityEngine;
-using YG;
 using Zenject;
 
 namespace Purchases
-{    
+{
+    /// <summary>
+    /// Offline simulated store (Android build).
+    /// Replaces Yandex Payments: tapping a paid product completes a local
+    /// test purchase immediately, grants the reward through the original
+    /// PurchaseSucceeded flow, and persists it via the local save system.
+    /// No real money, account, or internet connection is involved.
+    /// </summary>
     public class PurchaseSystem : IPurchaseSystem, IInitializable, IDisposable
     {
-        private string _pendingPaymentId;
         private readonly LazyInject<ISaveSystem> _saveSystem;
 
         public PurchaseSystem(LazyInject<ISaveSystem> saveSystem)
@@ -19,41 +24,13 @@ namespace Purchases
         public event Action<string> PurchaseSucceeded;
         public event Action<string> PurchaseFailed;
 
-        public bool IsAvailable
-        {
-            get
-            {
-#if Payments_yg
-                return true;
-#else
-                return false;
-#endif
-            }
-        }
+        public bool IsAvailable => true;
 
-        public void Initialize()
-        {
-#if Payments_yg
-            YG2.onPurchaseSuccess += OnPurchaseSuccess;
-            YG2.onPurchaseFailed += OnPurchaseFailed;
-#endif
-        }
-
-        public void Dispose()
-        {
-#if Payments_yg
-            YG2.onPurchaseSuccess -= OnPurchaseSuccess;
-            YG2.onPurchaseFailed -= OnPurchaseFailed;
-#endif
-        }
+        public void Initialize() { }
+        public void Dispose() { }
 
         public string GetPrice(string paymentId, string fallbackPrice)
         {
-#if Payments_yg
-            var purchase = YG2.PurchaseByID(paymentId);
-            if (purchase != null && !string.IsNullOrEmpty(purchase.price))
-                return purchase.price;
-#endif
             return fallbackPrice;
         }
 
@@ -66,44 +43,16 @@ namespace Purchases
                 return;
             }
 
-#if Payments_yg
-            if (!string.IsNullOrEmpty(_pendingPaymentId))
-            {
-                Debug.LogWarning($"Purchase '{_pendingPaymentId}' is already in progress.");
-                return;
-            }
-
-            _pendingPaymentId = paymentId;
-            YG2.BuyPayments(paymentId);
-#else
-            Debug.LogWarning($"PluginYG2 Payments module is not enabled. Purchase was not started: {paymentId}");
-            PurchaseFailed?.Invoke(paymentId);
-#endif
+            Debug.Log($"[OfflineStore] Simulated purchase completed: {paymentId}");
+            PurchaseSucceeded?.Invoke(paymentId);
+            // Reward handlers ran synchronously above; persist immediately so
+            // the purchase survives an app restart.
+            _saveSystem.Value.Save();
         }
 
         public void RecoverPurchases()
         {
-#if Payments_yg
-            YG2.ConsumePurchases(true);
-#endif
-        }
-
-        private void OnPurchaseSuccess(string paymentId)
-        {
-            _pendingPaymentId = null;
-            PurchaseSucceeded?.Invoke(paymentId);
-#if Payments_yg
-            // The reward handlers run synchronously above. Persist their changes
-            // before removing the purchase token, so a restart can recover it.
-            _saveSystem.Value.Save();
-            YG2.ConsumePurchaseByID(paymentId, false);
-#endif
-        }
-
-        private void OnPurchaseFailed(string paymentId)
-        {
-            _pendingPaymentId = null;
-            PurchaseFailed?.Invoke(paymentId);
+            // Nothing to recover: simulated purchases are granted and saved locally.
         }
     }
 }
