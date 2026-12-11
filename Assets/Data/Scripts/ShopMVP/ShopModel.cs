@@ -187,6 +187,9 @@ namespace Shop
 
         public ShopPurchaseConfirmationData GetPurchaseConfirmationData(string id)
         {
+            // Offline simulated store: one tap completes the purchase,
+            // so no confirmation dialog is shown.
+            return null;
             if (!_items.TryGetValue(id, out var item) || item.Type != ShopItemType.PaidBuy || item.PaidData == null || !IsAvailable(item))
             {
                 return null;
