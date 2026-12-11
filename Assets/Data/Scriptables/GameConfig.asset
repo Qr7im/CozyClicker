@@ -204,7 +204,7 @@ MonoBehaviour:
     _nameLocalizationKey: shop.paid.Hard_rewarded_ad.name
     _name: Free Crystals
     _icon: {fileID: -1789242691427569862, guid: 199f7dfa3ce2f134d9796a7caa3907ee, type: 3}
-    _priceText: Watch ad
+    _priceText: "\u0645\u062C\u0627\u0646\u064B\u0627"
     _rewardTextLocalizationKey: shop.paid.Hard_rewarded_ad.reward
     _rewardText: +5 crystals
     _timeBasedRewardMinutes: 0
