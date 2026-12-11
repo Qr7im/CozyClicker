@@ -1,0 +1,87 @@
+name: Build Android APK (CozyClicker AR)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      # The Arabic offline variant is pushed as text-only changes on top of
+      # the upstream fork, so deletions and binary fonts are applied here
+      # to match the local project before Unity imports anything.
+      - name: Prepare Arabic offline variant
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf Assets/PluginYourGames Assets/PluginYourGames.meta \
+                 Assets/WebGLTemplates Assets/WebGLTemplates.meta \
+                 Assets/PromoReferences Assets/PromoReferences.meta \
+                 Recordings Data/Plugins .claude
+          rm -f Assets/Data/Scripts/Leaderboards/Editor/LeaderboardSimulationSetup.cs \
+                Assets/Data/Scripts/Leaderboards/Editor/LeaderboardSimulationSetup.cs.meta
+          font_dir="Assets/Data/Sprites/Font/Arabic"
+          mkdir -p "$font_dir"
+          base="https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal"
+          for f in Tajawal-Regular.ttf Tajawal-Bold.ttf Tajawal-ExtraBold.ttf OFL.txt; do
+            if [ ! -f "$font_dir/$f" ]; then
+              curl -fsSL "$base/$f" -o "$font_dir/$f"
+            fi
+          done
+          ls -la "$font_dir"
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: false
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-6000.5.1f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Android-6000.5.1f1-
+
+      - name: Build with GameCI Unity Builder
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.5.1f1
+          targetPlatform: Android
+          # Uses the project's own Editor/BuildAndroid.cs so the APK keeps
+          # the offline settings: no internet permission, ARM64, API 26+,
+          # IL2CPP, package com.cozyclicker.ar.offline, Arabic fonts prepared.
+          buildMethod: BuildAndroid.BuildApk
+          customParameters: -apkPath build/Android/CozyClicker-AR-offline.apk
+          buildsPath: build
+          androidExportType: androidPackage
+          versioning: None
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CozyClicker-AR-offline-apk
+          path: build/Android/*.apk
+          if-no-files-found: error
+          retention-days: 30
