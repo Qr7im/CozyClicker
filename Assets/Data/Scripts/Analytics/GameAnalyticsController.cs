@@ -10,7 +10,6 @@ using Installer.Init;
 using PlayerProgression;
 using QuestSystem;
 using Shop;
-using YG;
 using Zenject;
 
 namespace Analytics
@@ -298,18 +297,12 @@ namespace Analytics
 
         private static void Send(string eventName)
         {
-            YG2.MetricaSend(eventName);
+            // Offline build: analytics are not sent anywhere.
         }
 
         private static void Send(string eventName, params (string Key, object Value)[] parameters)
         {
-            var eventData = new Dictionary<string, object>();
-            foreach (var parameter in parameters)
-            {
-                eventData[parameter.Key] = parameter.Value;
-            }
-
-            YG2.MetricaSend(eventName, eventData);
+            // Offline build: analytics are not sent anywhere.
         }
     }
 }
