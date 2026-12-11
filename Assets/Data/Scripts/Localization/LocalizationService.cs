@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using YG;
 
 namespace GameLocalization
 {
@@ -13,7 +12,7 @@ namespace GameLocalization
         private bool _isBuilt;
 
         public IReadOnlyList<string> AvailableLanguages => _config?.AvailableLanguages ?? Array.Empty<string>();
-        public string CurrentLanguage => _config?.CurrentLanguage ?? "ru";
+        public string CurrentLanguage => _config?.CurrentLanguage ?? "ar";
 
         public LocalizationService(LocalizationConfig config)
         {
@@ -39,10 +38,6 @@ namespace GameLocalization
             PlayerPrefs.SetString(LanguageKey, normalizedLanguage);
             PlayerPrefs.Save();
 
-            if (!string.Equals(YG2.lang, normalizedLanguage, StringComparison.OrdinalIgnoreCase))
-            {
-                YG2.SwitchLanguage(normalizedLanguage);
-            }
         }
 
         public string Localize(string key)
@@ -58,19 +53,19 @@ namespace GameLocalization
             {
                 if (translations.TryGetValue(CurrentLanguage, out string value) && !string.IsNullOrEmpty(value))
                 {
-                    return value;
+                    return ArabicTextFixer.Fix(value);
                 }
 
                 string defaultLanguage = _config?.DefaultLanguage ?? CurrentLanguage;
                 if (translations.TryGetValue(defaultLanguage, out value) && !string.IsNullOrEmpty(value))
                 {
-                    return value;
+                    return ArabicTextFixer.Fix(value);
                 }
             }
 
             if (TryRebuildAndLocalize(key, out string rebuiltValue))
             {
-                return rebuiltValue;
+                return ArabicTextFixer.Fix(rebuiltValue);
             }
 
             if (!_values.ContainsKey(key))
@@ -144,18 +139,11 @@ namespace GameLocalization
                 string normalizedLanguage = NormalizeLanguage(savedLanguage);
                 _config.SetCurrentLanguage(normalizedLanguage);
 
-                if (!string.Equals(YG2.lang, normalizedLanguage, StringComparison.OrdinalIgnoreCase))
-                {
-                    YG2.SwitchLanguage(normalizedLanguage);
-                }
-
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(YG2.lang))
-            {
-                _config.SetCurrentLanguage(NormalizeLanguage(YG2.lang));
-            }
+            // Arabic is the default language of this offline build.
+            _config.SetCurrentLanguage("ar");
         }
 
         private static string NormalizeLanguage(string language)
