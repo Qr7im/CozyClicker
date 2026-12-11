@@ -3,7 +3,6 @@ using GameLocalization;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using YG;
 
 namespace Core.Ads
 {
@@ -21,19 +20,11 @@ namespace Core.Ads
         {
             BuildRuntimeUiIfNeeded();
             Hide();
-            YG2.onAdvNotification += Show;
-            YG2.onOpenAnyAdv += Hide;
-            YG2.onCloseAnyAdv += Hide;
-            YG2.onErrorAnyAdv += Hide;
             Localization.LanguageChanged += RefreshText;
         }
 
         private void OnDestroy()
         {
-            YG2.onAdvNotification -= Show;
-            YG2.onOpenAnyAdv -= Hide;
-            YG2.onCloseAnyAdv -= Hide;
-            YG2.onErrorAnyAdv -= Hide;
             Localization.LanguageChanged -= RefreshText;
         }
 
