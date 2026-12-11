@@ -115,3 +115,11 @@ InitTestScene*.unity*
 # PluginYG build log (contains local build path)
 /[Aa]ssets/PluginYourGames/Editor/BuildLogYG2.txt
 /[Aa]ssets/PluginYourGames/Editor/BuildLogYG2.txt.meta
+
+# Unity license files and secrets - never commit
+*.ulf
+*.alf
+Unity_lic.ulf
+.env
+.env.*
+!.env.example
