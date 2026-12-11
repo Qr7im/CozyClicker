@@ -1,28 +1,24 @@
 using System;
 using System.Collections.Generic;
 using PlayerProgression;
-using UnityEngine;
-using YG;
-using YG.Utils.LB;
 using Zenject;
 
 namespace Leaderboards
 {
     /// <summary>
-    /// Мост между прогрессией игрока и лидербордом площадки: отправляет текущий уровень как счёт
-    /// и отдаёт данные рейтинга в формате, не зависящем от типов PluginYG2.
+    /// Offline local leaderboard (Android build).
+    /// Replaces the Yandex leaderboard: shows the local player with their
+    /// current level. No account or internet connection is involved.
     /// </summary>
     public class LeaderboardService : ILeaderboardService, IInitializable, IDisposable
     {
         private LeaderboardConfig _config;
         private IPlayerProgressionService _progression;
-
         private LeaderboardViewData _data = new LeaderboardViewData();
         private int _submittedScore;
-        private bool _isLoading;
 
-        public bool IsAuthorized => YG2.player != null && YG2.player.auth;
-        public bool IsLoading => _isLoading;
+        public bool IsAuthorized => true;
+        public bool IsLoading => false;
         public LeaderboardViewData Data => _data;
         public int SubmittedScore => _submittedScore;
 
@@ -38,22 +34,12 @@ namespace Leaderboards
 
         public void Initialize()
         {
-            YG2.onGetLeaderboard += OnGetLeaderboard;
-            YG2.onGetSDKData += OnSdkDataReceived;
             _progression.LevelCompleted += OnLevelCompleted;
-
-            _data.IsAuthorized = IsAuthorized;
-
-            if (YG2.isSDKEnabled)
-            {
-                SubmitCurrentLevel();
-            }
+            Refresh();
         }
 
         public void Dispose()
         {
-            YG2.onGetLeaderboard -= OnGetLeaderboard;
-            YG2.onGetSDKData -= OnSdkDataReceived;
             _progression.LevelCompleted -= OnLevelCompleted;
         }
 
@@ -64,170 +50,55 @@ namespace Leaderboards
 
         public void SubmitScore(int score)
         {
-            if (string.IsNullOrWhiteSpace(_config.TechnoName))
+            if (score > _submittedScore)
             {
-                Debug.LogWarning("LeaderboardConfig.TechnoName is empty, score is not submitted.");
-                return;
+                _submittedScore = score;
             }
-
-            // Счёт монотонно растёт вместе с уровнем, поэтому отправлять уже отправленное значение
-            // (или меньшее — например при повторной инициализации) смысла нет.
-            if (score <= 0 || score <= _submittedScore || !IsAuthorized)
-            {
-                return;
-            }
-
-            YG2.SetLeaderboard(_config.TechnoName, score);
-            _submittedScore = score;
+            Refresh();
         }
 
         public void RequestData()
         {
-            if (string.IsNullOrWhiteSpace(_config.TechnoName))
-            {
-                return;
-            }
-
-            _isLoading = true;
-            _data.IsLoading = true;
-            _data.IsAuthorized = IsAuthorized;
-            Changed?.Invoke();
-
-            YG2.GetLeaderboard(_config.TechnoName, _config.QuantityTop, _config.QuantityAround);
+            Refresh();
+            DataReceived?.Invoke(_data);
         }
 
         public void RequestAuth()
         {
-            if (IsAuthorized)
-            {
-                return;
-            }
-
-            YG2.OpenAuthDialog();
-        }
-
-        private void OnSdkDataReceived()
-        {
-            // Данные SDK приходят и после успешной авторизации, так что это же место
-            // догоняет счёт для игрока, который залогинился уже в процессе игры.
-            SubmitCurrentLevel();
-
-            if (_data.IsAuthorized != IsAuthorized)
-            {
-                _data.IsAuthorized = IsAuthorized;
-                Changed?.Invoke();
-            }
+            // Offline build: no authorization needed.
+            Refresh();
         }
 
         private void OnLevelCompleted(int completedLevels)
         {
-            if (!_config.SubmitOnLevelUp)
+            if (_config == null || _config.SubmitOnLevelUp)
             {
-                return;
+                SubmitCurrentLevel();
             }
-
-            SubmitCurrentLevel();
         }
 
-        private void OnGetLeaderboard(LBData lbData)
+        private void Refresh()
         {
-            if (lbData == null || lbData.technoName != _config.TechnoName)
+            int level = _progression != null ? _progression.CurrentLevel : 0;
+            _data = new LeaderboardViewData
             {
-                return;
-            }
-
-            _isLoading = false;
-            _data = Convert(lbData);
-            DataReceived?.Invoke(_data);
-            Changed?.Invoke();
-        }
-
-        private LeaderboardViewData Convert(LBData lbData)
-        {
-            string currentPlayerId = YG2.player != null ? YG2.player.id : string.Empty;
-            var entries = new List<LeaderboardEntryViewData>();
-
-            if (lbData.players != null)
-            {
-                foreach (LBPlayerData player in lbData.players)
+                Entries = new List<LeaderboardEntryViewData>
                 {
-                    if (player == null || player.name == InfoYG.NO_DATA)
+                    new LeaderboardEntryViewData
                     {
-                        continue;
+                        Rank = 1,
+                        Name = "أنت",
+                        Score = level,
+                        IsCurrentPlayer = true
                     }
-
-                    bool isCurrentPlayer = !string.IsNullOrEmpty(currentPlayerId) &&
-                                           player.uniqueID == currentPlayerId;
-
-                    entries.Add(new LeaderboardEntryViewData
-                    {
-                        Rank = player.rank,
-                        Name = LBMethods.AnonymousName(player.name),
-                        Score = player.score,
-                        IsCurrentPlayer = isCurrentPlayer
-                    });
-                }
-            }
-
-            int currentRank = lbData.currentPlayer?.rank ?? 0;
-            int currentScore = lbData.currentPlayer?.score ?? 0;
-
-            // Площадка не всегда отдаёт uniqueID текущего игрока — тогда опираемся на его место.
-            if (currentRank > 0)
-            {
-                foreach (LeaderboardEntryViewData entry in entries)
-                {
-                    if (entry.Rank == currentRank)
-                    {
-                        entry.IsCurrentPlayer = true;
-                        break;
-                    }
-                }
-            }
-
-            entries.Sort((first, second) => first.Rank.CompareTo(second.Rank));
-            List<LeaderboardEntryViewData> visibleEntries = TakeVisible(entries);
-
-            return new LeaderboardViewData
-            {
-                Entries = visibleEntries,
-                CurrentPlayerRank = currentRank,
-                CurrentPlayerScore = currentScore,
-                HasData = visibleEntries.Count > 0,
+                },
+                CurrentPlayerRank = 1,
+                CurrentPlayerScore = level,
+                HasData = true,
                 IsLoading = false,
-                IsAuthorized = IsAuthorized
+                IsAuthorized = true
             };
-        }
-
-        /// <summary>
-        /// Оставляет первые VisiblePlayersCount мест. Если игрок в них не попал,
-        /// его строка добавляется последней, чтобы он всегда видел себя в списке.
-        /// </summary>
-        private List<LeaderboardEntryViewData> TakeVisible(List<LeaderboardEntryViewData> entries)
-        {
-            int limit = _config.VisiblePlayersCount;
-            var visible = new List<LeaderboardEntryViewData>(Math.Min(entries.Count, limit + 1));
-            LeaderboardEntryViewData currentPlayerEntry = null;
-
-            foreach (LeaderboardEntryViewData entry in entries)
-            {
-                if (entry.IsCurrentPlayer)
-                {
-                    currentPlayerEntry = entry;
-                }
-
-                if (visible.Count < limit)
-                {
-                    visible.Add(entry);
-                }
-            }
-
-            if (currentPlayerEntry != null && !visible.Contains(currentPlayerEntry))
-            {
-                visible.Add(currentPlayerEntry);
-            }
-
-            return visible;
+            Changed?.Invoke();
         }
     }
 }
