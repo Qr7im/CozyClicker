@@ -1,4 +1,5 @@
-using YG;
+using System.IO;
+using UnityEngine;
 using Zenject;
 using Analytics;
 using Shop;
@@ -88,7 +89,6 @@ namespace Core
 
         public void Initialize()
         {
-            YG2.onGetSDKData += Load;
             _wallet.OnChanged += MarkDirty;
             _shopSave.Changed += MarkDirty;
             _offlineIncomeSave.Changed += MarkDirty;
@@ -101,15 +101,11 @@ namespace Core
             _adBonusOfferSave.Changed += MarkDirty;
             _analyticsSave.Changed += MarkDirty;
 
-            if (YG2.isSDKEnabled)
-            {
-                Load();
-            }
+            Load();
         }
 
         public void Dispose()
         {
-            YG2.onGetSDKData -= Load;
             _wallet.OnChanged -= MarkDirty;
             _shopSave.Changed -= MarkDirty;
             _offlineIncomeSave.Changed -= MarkDirty;
@@ -155,12 +151,27 @@ namespace Core
             _isDirty = true;
         }
 
+        private static string SaveFilePath =>
+            Path.Combine(Application.persistentDataPath, "cozyclicker_save.json");
+
         public void Load()
         {
-            GameSaveData data = YG2.saves.GameSaveData;
+            GameSaveData data = null;
+            try
+            {
+                if (File.Exists(SaveFilePath))
+                {
+                    data = JsonUtility.FromJson<GameSaveData>(File.ReadAllText(SaveFilePath));
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Local save could not be read, starting fresh: {e.Message}");
+            }
+
             if (data == null)
             {
-                return;
+                data = new GameSaveData();
             }
 
             try
@@ -196,12 +207,12 @@ namespace Core
 
         public void Save()
         {
-            if (_isApplyingSaveData || !YG2.isSDKEnabled)
+            if (_isApplyingSaveData)
             {
                 return;
             }
 
-            YG2.saves.GameSaveData = new GameSaveData
+            var data = new GameSaveData
             {
                 Wallet = _wallet.Get(),
                 Shop = _shopSave.Get(),
@@ -216,7 +227,23 @@ namespace Core
                 Analytics = _analyticsSave.Get()
             };
 
-            YG2.SaveProgress();
+            try
+            {
+                string tmpPath = SaveFilePath + ".tmp";
+                File.WriteAllText(tmpPath, JsonUtility.ToJson(data));
+                if (File.Exists(SaveFilePath))
+                {
+                    File.Replace(tmpPath, SaveFilePath, null);
+                }
+                else
+                {
+                    File.Move(tmpPath, SaveFilePath);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Local save failed: {e.Message}");
+            }
 
             _isDirty = false;
             _elapsedSinceSave = 0f;
